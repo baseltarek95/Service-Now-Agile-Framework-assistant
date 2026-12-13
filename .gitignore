@@ -1,0 +1,5 @@
+node_modules/
+dist/
+instances.json
+.env
+*.log

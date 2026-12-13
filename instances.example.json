@@ -1,0 +1,26 @@
+{
+  "defaultInstance": "pdi",
+  "instances": [
+    {
+      "name": "pdi",
+      "url": "https://devXXXXX.service-now.com",
+      "auth": "basic",
+      "username": "admin",
+      "passwordEnv": "BAF_PDI_PASSWORD",
+      "allowWrite": true,
+      "allowAtfRun": true
+    },
+    {
+      "name": "hrsd-dev",
+      "url": "https://esmdev.service-now.com",
+      "auth": "oauth",
+      "username": "svc_baf_integration",
+      "passwordEnv": "BAF_DEV_PASSWORD",
+      "clientId": "PUT_OAUTH_CLIENT_ID_HERE",
+      "clientSecretEnv": "BAF_DEV_CLIENT_SECRET",
+      "allowWrite": false,
+      "allowAtfRun": false,
+      "writeTables": ["rm_epic", "rm_story", "sys_atf_test", "sys_atf_step", "sys_variable_value"]
+    }
+  ]
+}

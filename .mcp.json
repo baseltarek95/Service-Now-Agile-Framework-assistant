@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "basel-agile-framework": {
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/bundle/server.mjs"]
+    }
+  }
+}

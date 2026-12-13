@@ -1,0 +1,10 @@
+{
+  "name": "basel-agile-framework",
+  "version": "1.0.0",
+  "description": "ServiceNow stories and ATF: Word/PDF requirements to epics and stories, stories to test plans and ATF tests, created live on your PDI/DEV or as background scripts.",
+  "author": { "name": "Basel" },
+  "homepage": "https://github.com/YOUR_GITHUB_USERNAME/Basel-agile-framework",
+  "repository": "https://github.com/YOUR_GITHUB_USERNAME/Basel-agile-framework",
+  "license": "MIT",
+  "keywords": ["servicenow", "atf", "agile", "user-stories", "mcp"]
+}

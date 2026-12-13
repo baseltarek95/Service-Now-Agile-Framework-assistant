@@ -1,0 +1,47 @@
+{
+  "name": "basel-agile-framework",
+  "version": "1.0.0",
+  "description": "MCP server + Claude skills for ServiceNow: Word/PDF to user stories, stories to ATF tests",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc && npm run bundle",
+    "start": "node dist/index.js",
+    "prepare": "npm run build",
+    "bundle": "esbuild src/index.ts --bundle --platform=node --format=esm --target=node20 --outfile=bundle/server.mjs --banner:js=\"import { createRequire as __cr } from 'module'; const require = __cr(import.meta.url);\""
+  },
+  "keywords": [
+    "servicenow",
+    "mcp",
+    "claude",
+    "atf",
+    "agile"
+  ],
+  "author": "Basel",
+  "license": "MIT",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "mammoth": "^1.13.1",
+    "unpdf": "^3.1.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.9.3"
+  },
+  "type": "module",
+  "bin": {
+    "basel-agile-framework": "bundle/server.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "files": [
+    "bundle",
+    "skills",
+    ".claude-plugin",
+    ".mcp.json",
+    "README.md",
+    "instances.example.json"
+  ]
+}
