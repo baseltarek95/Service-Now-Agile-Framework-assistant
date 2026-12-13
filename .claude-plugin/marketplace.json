@@ -1,11 +1,14 @@
 {
   "name": "basel-agile-framework",
-  "owner": { "name": "Basel" },
+  "owner": {
+    "name": "Basel"
+  },
   "plugins": [
     {
       "name": "basel-agile-framework",
       "source": "./",
       "description": "ServiceNow stories and ATF from Word/PDF requirements"
     }
-  ]
+  ],
+  "description": "Basel's ServiceNow tools: stories from Word/PDF and ATF tests from stories"
 }
