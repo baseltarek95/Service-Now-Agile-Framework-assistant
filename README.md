@@ -78,6 +78,10 @@ Note: the `env` block is stored in plain text. That's fine for a PDI. For DEV cr
 ## 3b. Claude Code
 
 ```bash
+/plugin install basel-agile-framework --marketplace YOUR_GITHUB_USERNAME/Basel-agile-framework
+```
+On older Claude Code versions, use two steps instead:
+```bash
 /plugin marketplace add YOUR_GITHUB_USERNAME/Basel-agile-framework
 /plugin install basel-agile-framework
 ```
