@@ -2,6 +2,21 @@
 
 Versions follow [Semantic Versioning](https://semver.org/): **MAJOR** breaking change · **MINOR** new tool, skill or reference · **PATCH** fixes and text.
 
+## [1.2.1] - 2026-12-14
+
+Found by an end-to-end ATF test on a PDI (test created, run through CI/CD, all steps passed):
+- `create_atf_test` no longer writes over REST: ServiceNow's ACLs block writing ATF step inputs (`sys_variable_value`) through the Table API, even for admin. It now validates the spec against the instance and returns a ready background script.
+- ATF background script: fills in the input rows ServiceNow creates automatically on step insert (update, insert only if missing) instead of creating duplicates.
+- `story-to-atf` skill: script-based creation, `sn_atf.runner.enabled`, referencing earlier records via Run Server Side Script.
+
+## [1.2.0] - 2026-12-14
+
+- **Script mode by default:** with no instance connected, Claude reads documents, writes stories/ATF and gives background scripts with `DRY_RUN` — no configuration or password. Friendly messages in `list_instances`, `check_connection` and other tools explain it.
+- **One-click setup:** `setup.cmd` (Windows) / `setup.sh` (Mac) registers the plugin in Claude Desktop (with a backup of the config) and can optionally connect a PDI: saves the profile, stores the password in a Windows user variable, and tests the login.
+- New tool `update_epic`.
+- README starts with a no-MCP-knowledge quick start; skills explain script mode.
+- README converted to UTF-8.
+
 ## [1.1.0] - 2026-12-14
 
 ### Stories

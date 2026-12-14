@@ -189,17 +189,30 @@ if (problems.length) {
     var inputs = STEPS[j].inputs || {};
     for (var name in inputs) {
       var iv = findInputVar(sc.getUniqueValue(), name);
+      // ServiceNow creates an (empty) input row for every input when the step is inserted: update it, insert only if missing.
       var vv = new GlideRecord('sys_variable_value');
-      vv.initialize();
-      vv.document = 'sys_atf_step';
-      vv.document_key = stepId;
-      vv.variable = iv.getUniqueValue();
-      vv.value = inputs[name];
-      vv.insert();
+      vv.addQuery('document', 'sys_atf_step');
+      vv.addQuery('document_key', stepId);
+      vv.addQuery('variable', iv.getUniqueValue());
+      vv.setLimit(1);
+      vv.query();
+      if (vv.next()) {
+        vv.value = inputs[name];
+        vv.update();
+      } else {
+        vv = new GlideRecord('sys_variable_value');
+        vv.initialize();
+        vv.document = 'sys_atf_step';
+        vv.document_key = stepId;
+        vv.variable = iv.getUniqueValue();
+        vv.value = inputs[name];
+        vv.insert();
+      }
     }
     gs.info('  Step ' + (j + 1) + ': ' + sc.name);
   }
   gs.info('Open it: ' + gs.getProperty('glide.servlet.uri') + 'sys_atf_test.do?sys_id=' + testId);
+  gs.info('Note: a "Table name cannot be null" stack trace while steps are inserted is harmless (ServiceNow builds the step description before the inputs are set).');
 }
 `
   );

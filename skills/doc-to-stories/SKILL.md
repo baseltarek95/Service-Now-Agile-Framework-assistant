@@ -51,6 +51,10 @@ After the stories, list separately for the business owner:
 - Assumptions you made — e.g. "rejection at any level closes the request", "التبريح read as التاريخ because its type is date"
 
 ## 5. Show, then create
+
+First call `list_instances`. If it says **script mode** (no instance connected), skip `create_stories` and `find_products`: after approval give the `generate_stories_script` output and these steps:
+> 1. Open the instance (e.g. UAT) → **System Definition → Scripts - Background**. 2. Paste the script, choose the right scope, run it with `DRY_RUN = true` and read the output. 3. Change to `DRY_RUN = false` and run again.
+
 1. Show a short table: story, number of ACs, tables, what it covers — plus the gaps list. Wait for approval or edits.
 2. `find_products` if a product is wanted.
 3. Instance that allows writes: `create_stories` with `confirm=false`, show the preview, then `confirm=true` after the user says yes.

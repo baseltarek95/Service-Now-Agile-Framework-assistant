@@ -1,6 +1,6 @@
 {
   "name": "basel-agile-framework",
-  "version": "1.1.0",
+  "version": "1.2.1",
   "description": "MCP server + Claude skills for ServiceNow: Word/PDF to user stories, stories to ATF tests",
   "main": "dist/index.js",
   "scripts": {

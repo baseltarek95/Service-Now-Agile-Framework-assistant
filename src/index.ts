@@ -8,7 +8,7 @@ import { extractDocumentText } from "./documents.js";
 import { storiesScript, atfScript, StoriesSpec, AtfSpec } from "./scripts.js";
 import { renderAcceptanceCriteria, countCriteria, htmlToPlain } from "./format.js";
 
-const VERSION = "1.1.0";
+const VERSION = "1.2.1";
 const server = new McpServer({ name: "basel-agile-framework", version: VERSION });
 
 // ---------- helpers ----------
@@ -123,7 +123,10 @@ server.registerTool(
         writeTables: i.allowWrite ? (i.writeTables?.length ? i.writeTables : DEFAULT_WRITE_TABLES) : [],
         allowAtfRun: !!i.allowAtfRun,
       })),
-      note: "Production (esm.hrsd.gov.sa) is always blocked. Use generate_*_script tools for instances you can't write to.",
+      mode: cfg.instances.length ? "connected" : "script mode (no instance connected)",
+      note: cfg.instances.length
+        ? "Production (esm.hrsd.gov.sa) is always blocked. Use generate_*_script tools for instances you can't write to."
+        : "No instance is connected. Work in script mode: read the document, write the stories/tests, and give the user generate_stories_script / generate_atf_script output to run in Scripts - Background (DRY_RUN first). To connect a PDI, the user runs setup.cmd from the repo.",
     });
   })
 );
@@ -442,7 +445,16 @@ server.registerTool(
     inputSchema: { instance: instanceArg },
   },
   wrap(async (a: { instance?: string }) => {
-    const inst = getInstance(loadConfig(), a.instance);
+    const cfg = loadConfig();
+    if (!cfg.instances.length) {
+      return json({
+        mode: "script mode (no instance connected)",
+        config_file: configPath(),
+        what_works: "Reading documents, writing stories and ATF tests, and generating background scripts (generate_stories_script, generate_atf_script).",
+        to_connect: "Run setup.cmd from the repo folder (asks URL, user, password), then fully quit and reopen Claude Desktop.",
+      });
+    }
+    const inst = getInstance(cfg, a.instance);
     const out: Record<string, unknown> = { instance: inst.name, url: inst.url, auth: inst.auth, username: inst.username };
     const envName = inst.passwordEnv;
     const pw = envName ? process.env[envName] : undefined;
@@ -488,6 +500,35 @@ server.registerTool(
     }
     if (hints.length) out.next_steps = hints;
     return json(out);
+  })
+);
+
+server.registerTool(
+  "update_epic",
+  {
+    title: "Update an epic",
+    description: "Updates an epic (rm_epic) by number: title and/or description. With confirm=false (default) it returns a preview only.",
+    inputSchema: {
+      instance: instanceArg,
+      number: z.string().describe("Epic number, e.g. EPIC0010001"),
+      short_description: z.string().optional(),
+      description: z.string().optional(),
+      confirm: confirmArg,
+    },
+  },
+  wrap(async (a: { instance?: string; number: string; short_description?: string; description?: string; confirm: boolean }) => {
+    const c = client(a.instance);
+    const rows = await c.query("rm_epic", `number=${a.number}`, ["sys_id", "short_description"], 1, false);
+    if (!rows.length) throw new Error(`Epic ${a.number} not found.`);
+    const values: Record<string, unknown> = {};
+    if (a.short_description !== undefined) values.short_description = a.short_description;
+    if (a.description !== undefined) values.description = a.description;
+    if (!Object.keys(values).length) throw new Error("Nothing to update: pass short_description and/or description.");
+    if (!a.confirm) {
+      return json({ preview: true, instance: c.inst.name, epic: a.number, from: rows[0].short_description, changes: values, next: "Show this to the user. If they approve, call again with confirm=true." });
+    }
+    await c.update("rm_epic", rows[0].sys_id, values);
+    return json({ instance: c.inst.name, updated: a.number, fields: Object.keys(values) });
   })
 );
 
@@ -566,8 +607,8 @@ server.registerTool(
   {
     title: "Create an ATF test",
     description:
-      "Creates an ATF test with its steps and inputs on an instance that allows writes. Validates every step config and input name first. " +
-      "With confirm=false (default) it only validates and previews.",
+      "Validates an ATF test spec against the instance (every step config and input name), then returns a ready background script that creates it. " +
+      "ServiceNow blocks writing ATF step inputs over REST, so the user runs the script. With confirm=false it only previews.",
     inputSchema: { instance: instanceArg, ...atfSpecShape, confirm: confirmArg },
   },
   wrap(async (a: AtfSpec & { instance?: string; confirm: boolean }) => {
@@ -599,27 +640,19 @@ server.registerTool(
       });
     }
 
-    const desc = (a.story ? `Story: ${a.story}\n` : "") + (a.description || "");
-    const t = await c.insert("sys_atf_test", { name: a.test_name, description: desc, active: true });
-    const testId = val(t.sys_id);
-    for (const [i, s] of a.steps.entries()) {
-      const st = await c.insert("sys_atf_step", {
-        test: testId,
-        step_config: resolved[i].cfgId,
-        order: (i + 1) * 100,
-        active: true,
-        description: s.description || "",
-      });
-      for (const [k, v] of Object.entries(s.inputs || {})) {
-        await c.insert("sys_variable_value", { document: "sys_atf_step", document_key: val(st.sys_id), variable: resolved[i].inputVars[k], value: v });
-      }
-    }
+    // ServiceNow's ACLs block writing ATF step inputs (sys_variable_value) through the REST Table API,
+    // even for admin. So the test is created by a validated background script instead.
     return json({
       instance: c.inst.name,
-      created: a.test_name,
-      sys_id: testId,
-      url: `${c.inst.url.replace(/\/+$/, "")}/sys_atf_test.do?sys_id=${testId}`,
-      next: "Call get_atf_test to confirm the inputs show up, then run_atf_test.",
+      validated: true,
+      created: false,
+      why: "ServiceNow doesn't allow ATF step inputs to be written through the REST API. Run this validated background script to create the test, then use run_atf_test.",
+      how: [
+        `Open ${c.inst.url.replace(/\/+$/, "")}/sys.scripts.do (System Definition → Scripts - Background).`,
+        "Paste the script, pick the right scope, run with DRY_RUN = true and check the output.",
+        "Set DRY_RUN = false and run again. The last line prints the new test's link.",
+      ],
+      script: atfScript(a),
     });
   })
 );

@@ -78,7 +78,9 @@ export function getInstance(cfg: Config, name?: string): InstanceProfile {
   const wanted = name || cfg.defaultInstance;
   if (!cfg.instances.length) {
     throw new Error(
-      `No instances configured. Create ${configPath()} (see instances.example.json in the repo).`
+      `No ServiceNow instance is connected, so this tool can't run. ` +
+        `You can still work in script mode: generate_stories_script and generate_atf_script give you background scripts to run yourself (no connection needed). ` +
+        `To connect an instance, run setup.cmd from the repo (or create ${configPath()} from instances.example.json).`
     );
   }
   const inst = wanted ? cfg.instances.find((i) => i.name === wanted) : cfg.instances[0];

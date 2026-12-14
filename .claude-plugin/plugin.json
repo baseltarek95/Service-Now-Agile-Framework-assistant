@@ -1,6 +1,6 @@
 {
   "name": "basel-agile-framework",
-  "version": "1.1.0",
+  "version": "1.2.1",
   "description": "ServiceNow stories and ATF: Word/PDF requirements and change requests to epics and stories (form, workflow, SLA, notifications) with readable tables, stories to test plans and ATF tests — live on your PDI/DEV or as background scripts.",
   "author": {
     "name": "Basel Tarek"

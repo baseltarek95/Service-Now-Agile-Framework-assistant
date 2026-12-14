@@ -110798,7 +110798,7 @@ function getInstance(cfg, name) {
   const wanted = name || cfg.defaultInstance;
   if (!cfg.instances.length) {
     throw new Error(
-      `No instances configured. Create ${configPath()} (see instances.example.json in the repo).`
+      `No ServiceNow instance is connected, so this tool can't run. You can still work in script mode: generate_stories_script and generate_atf_script give you background scripts to run yourself (no connection needed). To connect an instance, run setup.cmd from the repo (or create ${configPath()} from instances.example.json).`
     );
   }
   const inst = wanted ? cfg.instances.find((i2) => i2.name === wanted) : cfg.instances[0];
@@ -116544,23 +116544,36 @@ if (problems.length) {
     var inputs = STEPS[j].inputs || {};
     for (var name in inputs) {
       var iv = findInputVar(sc.getUniqueValue(), name);
+      // ServiceNow creates an (empty) input row for every input when the step is inserted: update it, insert only if missing.
       var vv = new GlideRecord('sys_variable_value');
-      vv.initialize();
-      vv.document = 'sys_atf_step';
-      vv.document_key = stepId;
-      vv.variable = iv.getUniqueValue();
-      vv.value = inputs[name];
-      vv.insert();
+      vv.addQuery('document', 'sys_atf_step');
+      vv.addQuery('document_key', stepId);
+      vv.addQuery('variable', iv.getUniqueValue());
+      vv.setLimit(1);
+      vv.query();
+      if (vv.next()) {
+        vv.value = inputs[name];
+        vv.update();
+      } else {
+        vv = new GlideRecord('sys_variable_value');
+        vv.initialize();
+        vv.document = 'sys_atf_step';
+        vv.document_key = stepId;
+        vv.variable = iv.getUniqueValue();
+        vv.value = inputs[name];
+        vv.insert();
+      }
     }
     gs.info('  Step ' + (j + 1) + ': ' + sc.name);
   }
   gs.info('Open it: ' + gs.getProperty('glide.servlet.uri') + 'sys_atf_test.do?sys_id=' + testId);
+  gs.info('Note: a "Table name cannot be null" stack trace while steps are inserted is harmless (ServiceNow builds the step description before the inputs are set).');
 }
 `;
 }
 
 // src/index.ts
-var VERSION2 = "1.1.0";
+var VERSION2 = "1.2.1";
 var server = new McpServer({ name: "basel-agile-framework", version: VERSION2 });
 var text = (t5) => ({ content: [{ type: "text", text: t5 }] });
 var json2 = (o2) => text(JSON.stringify(o2, null, 2));
@@ -116639,7 +116652,8 @@ server.registerTool(
         writeTables: i2.allowWrite ? i2.writeTables?.length ? i2.writeTables : DEFAULT_WRITE_TABLES : [],
         allowAtfRun: !!i2.allowAtfRun
       })),
-      note: "Production (esm.hrsd.gov.sa) is always blocked. Use generate_*_script tools for instances you can't write to."
+      mode: cfg.instances.length ? "connected" : "script mode (no instance connected)",
+      note: cfg.instances.length ? "Production (esm.hrsd.gov.sa) is always blocked. Use generate_*_script tools for instances you can't write to." : "No instance is connected. Work in script mode: read the document, write the stories/tests, and give the user generate_stories_script / generate_atf_script output to run in Scripts - Background (DRY_RUN first). To connect a PDI, the user runs setup.cmd from the repo."
     });
   })
 );
@@ -116935,7 +116949,16 @@ server.registerTool(
     inputSchema: { instance: instanceArg }
   },
   wrap2(async (a2) => {
-    const inst = getInstance(loadConfig(), a2.instance);
+    const cfg = loadConfig();
+    if (!cfg.instances.length) {
+      return json2({
+        mode: "script mode (no instance connected)",
+        config_file: configPath(),
+        what_works: "Reading documents, writing stories and ATF tests, and generating background scripts (generate_stories_script, generate_atf_script).",
+        to_connect: "Run setup.cmd from the repo folder (asks URL, user, password), then fully quit and reopen Claude Desktop."
+      });
+    }
+    const inst = getInstance(cfg, a2.instance);
     const out = { instance: inst.name, url: inst.url, auth: inst.auth, username: inst.username };
     const envName = inst.passwordEnv;
     const pw = envName ? process.env[envName] : void 0;
@@ -116975,6 +116998,34 @@ server.registerTool(
     }
     if (hints.length) out.next_steps = hints;
     return json2(out);
+  })
+);
+server.registerTool(
+  "update_epic",
+  {
+    title: "Update an epic",
+    description: "Updates an epic (rm_epic) by number: title and/or description. With confirm=false (default) it returns a preview only.",
+    inputSchema: {
+      instance: instanceArg,
+      number: external_exports.string().describe("Epic number, e.g. EPIC0010001"),
+      short_description: external_exports.string().optional(),
+      description: external_exports.string().optional(),
+      confirm: confirmArg
+    }
+  },
+  wrap2(async (a2) => {
+    const c2 = client(a2.instance);
+    const rows = await c2.query("rm_epic", `number=${a2.number}`, ["sys_id", "short_description"], 1, false);
+    if (!rows.length) throw new Error(`Epic ${a2.number} not found.`);
+    const values2 = {};
+    if (a2.short_description !== void 0) values2.short_description = a2.short_description;
+    if (a2.description !== void 0) values2.description = a2.description;
+    if (!Object.keys(values2).length) throw new Error("Nothing to update: pass short_description and/or description.");
+    if (!a2.confirm) {
+      return json2({ preview: true, instance: c2.inst.name, epic: a2.number, from: rows[0].short_description, changes: values2, next: "Show this to the user. If they approve, call again with confirm=true." });
+    }
+    await c2.update("rm_epic", rows[0].sys_id, values2);
+    return json2({ instance: c2.inst.name, updated: a2.number, fields: Object.keys(values2) });
   })
 );
 server.registerTool(
@@ -117046,7 +117097,7 @@ server.registerTool(
   "create_atf_test",
   {
     title: "Create an ATF test",
-    description: "Creates an ATF test with its steps and inputs on an instance that allows writes. Validates every step config and input name first. With confirm=false (default) it only validates and previews.",
+    description: "Validates an ATF test spec against the instance (every step config and input name), then returns a ready background script that creates it. ServiceNow blocks writing ATF step inputs over REST, so the user runs the script. With confirm=false it only previews.",
     inputSchema: { instance: instanceArg, ...atfSpecShape, confirm: confirmArg }
   },
   wrap2(async (a2) => {
@@ -117075,28 +117126,17 @@ server.registerTool(
         next: "All step configs and inputs are valid. Show this to the user; if they approve, call again with confirm=true."
       });
     }
-    const desc = (a2.story ? `Story: ${a2.story}
-` : "") + (a2.description || "");
-    const t5 = await c2.insert("sys_atf_test", { name: a2.test_name, description: desc, active: true });
-    const testId = val(t5.sys_id);
-    for (const [i2, s2] of a2.steps.entries()) {
-      const st2 = await c2.insert("sys_atf_step", {
-        test: testId,
-        step_config: resolved[i2].cfgId,
-        order: (i2 + 1) * 100,
-        active: true,
-        description: s2.description || ""
-      });
-      for (const [k2, v2] of Object.entries(s2.inputs || {})) {
-        await c2.insert("sys_variable_value", { document: "sys_atf_step", document_key: val(st2.sys_id), variable: resolved[i2].inputVars[k2], value: v2 });
-      }
-    }
     return json2({
       instance: c2.inst.name,
-      created: a2.test_name,
-      sys_id: testId,
-      url: `${c2.inst.url.replace(/\/+$/, "")}/sys_atf_test.do?sys_id=${testId}`,
-      next: "Call get_atf_test to confirm the inputs show up, then run_atf_test."
+      validated: true,
+      created: false,
+      why: "ServiceNow doesn't allow ATF step inputs to be written through the REST API. Run this validated background script to create the test, then use run_atf_test.",
+      how: [
+        `Open ${c2.inst.url.replace(/\/+$/, "")}/sys.scripts.do (System Definition \u2192 Scripts - Background).`,
+        "Paste the script, pick the right scope, run with DRY_RUN = true and check the output.",
+        "Set DRY_RUN = false and run again. The last line prints the new test's link."
+      ],
+      script: atfScript(a2)
     });
   })
 );
