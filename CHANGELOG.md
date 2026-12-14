@@ -2,6 +2,15 @@
 
 Versions follow [Semantic Versioning](https://semver.org/): **MAJOR** breaking change · **MINOR** new tool, skill or reference · **PATCH** fixes and text.
 
+## [1.2.2] - 2026-12-14
+
+Found by testing setup as a new colleague:
+- **Security:** the password prompt echoed the password in Windows cmd. It is now hidden in cmd, PowerShell and terminals.
+- Setup asks the URL first and suggests the short name from it (`devNNNN` → pdi, `esmuat` → uat, `esmdev` → dev), so a UAT URL can't silently overwrite the `pdi` profile. Replacing an existing profile with a different URL now asks first.
+- HRSD DEV/UAT (`esmdev`, `esmuat`) are always **read-only**: setup doesn't offer writes, and the plugin forces `allowWrite`/`allowAtfRun` off even if the file says otherwise.
+- Clearer login-test messages (SSO accounts, `snc_basic_auth_api_access`, proxy/VPN).
+- Prompt reads "Connect a ServiceNow instance (PDI, DEV, UAT)?".
+
 ## [1.2.1] - 2026-12-14
 
 Found by an end-to-end ATF test on a PDI (test created, run through CI/CD, all steps passed):

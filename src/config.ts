@@ -47,6 +47,21 @@ export const DEFAULT_WRITE_TABLES = [
  */
 export const BLOCKED_HOSTS = ["esm.hrsd.gov.sa"];
 
+/**
+ * Shared HRSD instances that are always READ-ONLY for this tool, whatever the config says:
+ * Claude may read them, but creates stories/ATF only through background scripts the user runs.
+ */
+export const READ_ONLY_HOSTS = ["esmuat.service-now.com", "esmdev.service-now.com"];
+
+export function isReadOnlyHost(url: string): boolean {
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    return READ_ONLY_HOSTS.includes(host);
+  } catch {
+    return true;
+  }
+}
+
 export function configPath(): string {
   return process.env.BAF_CONFIG || join(homedir(), ".basel-agile-framework", "instances.json");
 }
@@ -62,6 +77,13 @@ export function loadConfig(): Config {
     }
     return true;
   });
+  for (const i of cfg.instances) {
+    if (isReadOnlyHost(i.url) && (i.allowWrite || i.allowAtfRun)) {
+      console.error(`[baf] "${i.name}" (${i.url}) is a shared instance: forcing read-only. Use the generate_*_script tools.`);
+      i.allowWrite = false;
+      i.allowAtfRun = false;
+    }
+  }
   return cfg;
 }
 

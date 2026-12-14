@@ -37,7 +37,7 @@ The same works for ATF: *"Build an ATF test for STRY0012345 and give me the back
 | Creates stories / ATF | You run a background script | Claude creates them after your yes |
 | Best for | UAT, client and shared instances | Your own PDI or a dev instance you're allowed to write to |
 
-Production (`esm.hrsd.gov.sa`) is blocked in both modes.
+Production (`esm.hrsd.gov.sa`) is blocked in both modes. HRSD DEV and UAT (`esmdev`, `esmuat`) are always read-only: Claude can read them, but creates things only through scripts you run.
 
 **Node.js is "portable" (no installer)?** Run setup with its full path instead of double-clicking: `"C:\path\to\node.exe" scripts\setup.mjs` from the repo folder.
 

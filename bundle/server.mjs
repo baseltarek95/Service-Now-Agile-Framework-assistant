@@ -110770,6 +110770,15 @@ var DEFAULT_WRITE_TABLES = [
   "sys_atf_test_suite_test"
 ];
 var BLOCKED_HOSTS = ["esm.hrsd.gov.sa"];
+var READ_ONLY_HOSTS = ["esmuat.service-now.com", "esmdev.service-now.com"];
+function isReadOnlyHost(url2) {
+  try {
+    const host = new URL(url2).hostname.toLowerCase();
+    return READ_ONLY_HOSTS.includes(host);
+  } catch {
+    return true;
+  }
+}
 function configPath() {
   return process.env.BAF_CONFIG || join(homedir(), ".basel-agile-framework", "instances.json");
 }
@@ -110784,6 +110793,13 @@ function loadConfig() {
     }
     return true;
   });
+  for (const i2 of cfg.instances) {
+    if (isReadOnlyHost(i2.url) && (i2.allowWrite || i2.allowAtfRun)) {
+      console.error(`[baf] "${i2.name}" (${i2.url}) is a shared instance: forcing read-only. Use the generate_*_script tools.`);
+      i2.allowWrite = false;
+      i2.allowAtfRun = false;
+    }
+  }
   return cfg;
 }
 function isBlockedHost(url2) {
@@ -116573,7 +116589,7 @@ if (problems.length) {
 }
 
 // src/index.ts
-var VERSION2 = "1.2.1";
+var VERSION2 = "1.2.2";
 var server = new McpServer({ name: "basel-agile-framework", version: VERSION2 });
 var text = (t5) => ({ content: [{ type: "text", text: t5 }] });
 var json2 = (o2) => text(JSON.stringify(o2, null, 2));

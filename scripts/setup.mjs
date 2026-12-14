@@ -22,35 +22,37 @@ const say = (s = "") => console.log(s);
 const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
 const ask = (q) => new Promise((r) => rl.question(q, (a) => r(a.trim())));
 
+/** Asks for a secret without echoing it (works in Windows cmd, PowerShell and terminals). */
 function askHidden(q) {
   return new Promise((res) => {
-    const out = process.stdout;
-    out.write(q);
-    const stdin = process.stdin;
-    let value = "";
-    const onData = (buf) => {
-      for (const ch of buf.toString("utf8")) {
-        if (ch === "\r" || ch === "\n") {
-          stdin.removeListener("data", onData);
-          if (stdin.isTTY) stdin.setRawMode(false);
-          out.write("\n");
-          rl.resume();
-          return res(value);
-        } else if (ch === "\u0003") {
-          process.exit(1);
-        } else if (ch === "\u007f" || ch === "\b") {
-          value = value.slice(0, -1);
-        } else {
-          value += ch;
-        }
+    const original = rl._writeToOutput;
+    let prompted = false;
+    rl._writeToOutput = function (str) {
+      if (!prompted) {
+        prompted = true;
+        return original.call(rl, str); // the question itself
       }
+      if (str.includes("\n") || str.includes("\r")) return original.call(rl, "\n");
+      // swallow every echoed character
     };
-    rl.pause();
-    if (stdin.isTTY) stdin.setRawMode(true);
-    stdin.resume();
-    stdin.on("data", onData);
+    rl.question(q, (a) => {
+      rl._writeToOutput = original;
+      res(a);
+    });
   });
 }
+
+/** Suggests a short name from the URL: devNNNN → pdi, esmuat → uat, esmdev → dev. */
+function suggestName(url) {
+  const host = (() => { try { return new URL(url).hostname.toLowerCase(); } catch { return ""; } })();
+  const sub = host.split(".")[0] || "pdi";
+  if (/^dev\d+$/.test(sub)) return "pdi";
+  const m = sub.match(/(uat|dev|test|qa|sit|stg|staging)$/);
+  return m ? m[1] : sub.replace(/[^a-z0-9]/g, "") || "instance";
+}
+
+/** Shared / client instances where setup never allows writes: Claude gives scripts instead. */
+const READ_ONLY_HOSTS = [/^esmuat\./i, /^esmdev\./i, /\.hrsd\.gov\.sa$/i, /uat/i];
 
 function desktopConfigPath() {
   if (isWin) return join(process.env.APPDATA || join(homedir(), "AppData", "Roaming"), "Claude", "claude_desktop_config.json");
@@ -102,18 +104,27 @@ async function main() {
 
   // 2. Optional connection
   say("\n2) Connect a ServiceNow instance? (optional)");
-  say("   Skip it to use SCRIPT MODE: Claude writes stories and ATF tests as background scripts");
-  say("   that you paste into System Definition > Scripts - Background. Best for UAT. No password needed.");
-  const connect = (await ask("   Connect a PDI or dev instance now? (y/N): ")).toLowerCase().startsWith("y");
+  say("   Press Enter to skip and use SCRIPT MODE: Claude writes stories and ATF tests as background");
+  say("   scripts that you paste into System Definition > Scripts - Background. Best for DEV/UAT. No password.");
+  const connect = (await ask("   Connect a ServiceNow instance (PDI, DEV, UAT)? (y/N): ")).toLowerCase().startsWith("y");
 
   if (connect) {
-    const name = (await ask("   Short name for it [pdi]: ")) || "pdi";
-    let url = await ask("   Instance URL (e.g. https://dev12345.service-now.com): ");
+    let url = await ask("   Instance URL (e.g. dev12345.service-now.com, esmuat.service-now.com): ");
+    if (!url) throw new Error("No URL given. Run setup again.");
     if (!/^https?:\/\//.test(url)) url = "https://" + url;
     if (/esm\.hrsd\.gov\.sa/i.test(url)) throw new Error("Production is blocked. Use script mode for it.");
+    const host = new URL(url).hostname;
+    const readOnly = READ_ONLY_HOSTS.some((r) => r.test(host));
+    const suggested = suggestName(url);
+    const name = (await ask(`   Short name for it [${suggested}]: `)) || suggested;
+    if (readOnly) {
+      say("   This is a shared instance (DEV/UAT): it will be READ-ONLY. Claude reads it to write accurate");
+      say("   stories and tests, and gives you background scripts to create them.");
+      say("   Use a local integration user (Web service access only) — SSO accounts can't log in over the API.");
+    }
     const user = (await ask("   Username [admin]: ")) || "admin";
-    const pw = await askHidden("   Password (hidden): ");
-    const write = !(await ask("   Allow creating stories and ATF tests there? (Y/n): ")).toLowerCase().startsWith("n");
+    const pw = await askHidden("   Password (not shown while typing): ");
+    const write = readOnly ? false : !(await ask("   Allow creating stories and ATF tests there? (Y/n): ")).toLowerCase().startsWith("n");
     const envName = `BAF_${name.toUpperCase().replace(/[^A-Z0-9]/g, "_")}_PASSWORD`;
 
     // Save profile (no password in the file)
@@ -122,6 +133,11 @@ async function main() {
     mkdirSync(dir, { recursive: true });
     const inst = readJson(instPath, { instances: [] });
     backup(instPath);
+    const existing = (inst.instances || []).find((i) => i.name === name);
+    if (existing && existing.url !== url) {
+      const ok = (await ask(`   A profile "${name}" already exists for ${existing.url}. Replace it? (y/N): `)).toLowerCase().startsWith("y");
+      if (!ok) throw new Error(`Kept the existing "${name}" profile. Run setup again and choose another short name.`);
+    }
     inst.instances = (inst.instances || []).filter((i) => i.name !== name);
     inst.instances.push({ name, url, auth: "basic", username: user, passwordEnv: envName, allowWrite: write, allowAtfRun: write });
     inst.defaultInstance = inst.defaultInstance || name;
@@ -140,12 +156,15 @@ async function main() {
 
     const status = await testLogin(url, user, pw);
     if (status === 200) say("   Login test: OK ✔");
-    else {
-      say(`   Login test: ${status || "could not reach the instance"}`);
-      if (status === 401) {
-        say("   → Check the password. On newer instances also give the user the role snc_basic_auth_api_access");
-        say("     (password logins over the API are blocked otherwise). Details: docs/SETUP.md");
-      }
+    else if (status === 401) {
+      say("   Login test: 401 (login refused)");
+      say("   → Check the user and password. SSO accounts can't log in over the API: use a local integration user.");
+      say("   → On newer instances the user also needs the role snc_basic_auth_api_access. Details: docs/SETUP.md");
+    } else if (status === 0) {
+      say("   Login test: could not reach the instance from this computer.");
+      say("   → A corporate proxy/VPN may block it (Node.js doesn't use the Windows proxy). Script mode still works.");
+    } else {
+      say(`   Login test: HTTP ${status}. Details: docs/SETUP.md`);
     }
   }
 
