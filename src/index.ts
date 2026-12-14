@@ -8,7 +8,7 @@ import { extractDocumentText } from "./documents.js";
 import { storiesScript, atfScript, StoriesSpec, AtfSpec } from "./scripts.js";
 import { renderAcceptanceCriteria, countCriteria, htmlToPlain } from "./format.js";
 
-const VERSION = "1.2.2";
+const VERSION = "1.2.3";
 const server = new McpServer({ name: "basel-agile-framework", version: VERSION });
 
 // ---------- helpers ----------

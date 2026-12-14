@@ -10,10 +10,10 @@ Works in **Claude Desktop** and **Claude Code**. Current version: see `CHANGELOG
 
 ## Quick start (no MCP knowledge needed)
 
-**You need:** Claude Desktop, and Node.js LTS (from [nodejs.org](https://nodejs.org) or your IT team).
+**You need:** Claude Desktop. That's all: if Node.js isn't installed, `setup.cmd` downloads a portable copy for you (no installer, no admin rights, checksum-verified).
 
 1. **Download** this repo: green **Code** button → **Download ZIP** → extract it somewhere permanent, e.g. `C:\Users\<you>\Service-Now-Agile-Framework-assistant`.
-2. **Double-click `setup.cmd`** (Mac: run `./setup.sh`). It registers the plugin in Claude Desktop. When it asks *"Connect a PDI or dev instance now?"* press **Enter** to skip.
+2. **Double-click `setup.cmd`** (Mac: run `./setup.sh`). It registers the plugin in Claude Desktop. When it asks *"Connect a ServiceNow instance (PDI, DEV, UAT)?"* press **Enter** to skip (script mode).
 3. **Quit Claude Desktop completely** (tray icon → Quit) and open it again.
 
 That's it. Now in a new chat:
@@ -39,7 +39,10 @@ The same works for ATF: *"Build an ATF test for STRY0012345 and give me the back
 
 Production (`esm.hrsd.gov.sa`) is blocked in both modes. HRSD DEV and UAT (`esmdev`, `esmuat`) are always read-only: Claude can read them, but creates things only through scripts you run.
 
-**Node.js is "portable" (no installer)?** Run setup with its full path instead of double-clicking: `"C:\path\to\node.exe" scripts\setup.mjs` from the repo folder.
+**Notes**
+- If your network blocks nodejs.org, setup tells you so: install Node.js LTS from [nodejs.org](https://nodejs.org) (or ask IT) and run `setup.cmd` again.
+- On HRSD DEV/UAT, "could not reach the instance" during setup is normal from many laptops (the network only lets browsers through). Use script mode there.
+- Mac: run `./setup.sh` (needs Node.js from [nodejs.org](https://nodejs.org)).
 
 ---
 

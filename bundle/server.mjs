@@ -116589,7 +116589,7 @@ if (problems.length) {
 }
 
 // src/index.ts
-var VERSION2 = "1.2.2";
+var VERSION2 = "1.2.3";
 var server = new McpServer({ name: "basel-agile-framework", version: VERSION2 });
 var text = (t5) => ({ content: [{ type: "text", text: t5 }] });
 var json2 = (o2) => text(JSON.stringify(o2, null, 2));

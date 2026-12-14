@@ -2,6 +2,11 @@
 
 Versions follow [Semantic Versioning](https://semver.org/): **MAJOR** breaking change · **MINOR** new tool, skill or reference · **PATCH** fixes and text.
 
+## [1.2.3] - 2026-12-14
+
+- `setup.cmd` no longer needs Node.js installed: if it's missing, it downloads a **portable Node.js** (v24.11.1, x64 or ARM64) into `%LOCALAPPDATA%\baf-node`, verifies it against the official SHA-256 checksum, and uses it. No installer, no admin rights. Falls back to clear instructions if nodejs.org is blocked.
+- README: Node.js no longer a prerequisite; note that "could not reach" on HRSD DEV/UAT is expected (use script mode).
+
 ## [1.2.2] - 2026-12-14
 
 Found by testing setup as a new colleague:
