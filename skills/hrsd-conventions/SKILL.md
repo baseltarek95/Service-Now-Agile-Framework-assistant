@@ -17,6 +17,7 @@ description: Conventions for ServiceNow work on the HRSD (Ministry of Human Reso
 
 - Every change goes in a named update set, in the right application scope.
 - Background scripts always start with `DRY_RUN = true`.
+- For HRSD DEV/UAT checks, give the user a background script to run instead of opening the instance in the browser.
 
 ## Language
 - The platform is bilingual. Any story with UI includes an AC for the Arabic label and choice values.
@@ -26,8 +27,13 @@ description: Conventions for ServiceNow work on the HRSD (Ministry of Human Reso
 GRC (Risk, Policy & Compliance, Audit Management), BCM, ITSM (Incident, Major Incident), Release Management, Service Portal, Legal Affairs, custom workflows.
 
 ## Story format
-- Title, "As a / I want / so that", numbered ACs (AC1, AC2...), ServiceNow notes, Source.
+- **Split per request:** Form (all fields) → Workflow (one per approval path) → SLA → Notifications. See `doc-to-stories`.
+- **Arabic by default** when the requirement is in Arabic; ServiceNow terms stay in English.
+- Fields, approvals, SLA stages and notifications go in **tables** (`tables` in `create_stories`), ACs as `AC1: …` lines. The server renders them as RTL HTML tables.
+- Description: "As a / I want / so that", short context, open points, Source.
+- Never invent SLA durations, email texts or approvers — they are open points for the business owner.
 - Stories live in `rm_story` under an epic (`rm_epic`) and product.
+- Change requests (نموذج طلب تغيير) hide fields, workflow and roles in nested tables — see `doc-to-stories/references/hrsd-cr-form.md`.
 
 ## Patterns to respect in stories and tests
 - GRC records are segregated by functional domain; tests must impersonate a user in the right domain.

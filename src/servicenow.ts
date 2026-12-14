@@ -106,6 +106,31 @@ export class ServiceNowClient {
     return j.result;
   }
 
+  async remove(table: string, sysId: string): Promise<void> {
+    assertCanWrite(this.inst, table);
+    await this.request("DELETE", `/api/now/table/${encodeURIComponent(table)}/${sysId}`);
+  }
+
+  /** Raw status check used by check_connection: never throws, returns status and the instance's message. */
+  async probe(path: string): Promise<{ status: number; message: string }> {
+    try {
+      const r = await fetch(this.base() + path, {
+        headers: { Authorization: await this.authHeader(), Accept: "application/json" },
+      });
+      const t = await r.text();
+      let message = "";
+      try {
+        const j = JSON.parse(t);
+        message = j?.error?.message || j?.error?.detail || "";
+      } catch {
+        message = t.slice(0, 200);
+      }
+      return { status: r.status, message };
+    } catch (e) {
+      return { status: 0, message: e instanceof Error ? e.message : String(e) };
+    }
+  }
+
   // ---------- CI/CD API (ATF) ----------
 
   async runSuite(suiteSysId: string): Promise<Json> {

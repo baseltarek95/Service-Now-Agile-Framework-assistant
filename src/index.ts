@@ -6,8 +6,9 @@ import { loadConfig, getInstance, configPath, DEFAULT_WRITE_TABLES } from "./con
 import { ServiceNowClient, val, disp } from "./servicenow.js";
 import { extractDocumentText } from "./documents.js";
 import { storiesScript, atfScript, StoriesSpec, AtfSpec } from "./scripts.js";
+import { renderAcceptanceCriteria, countCriteria, htmlToPlain } from "./format.js";
 
-const VERSION = "1.0.0";
+const VERSION = "1.1.0";
 const server = new McpServer({ name: "basel-agile-framework", version: VERSION });
 
 // ---------- helpers ----------
@@ -51,7 +52,24 @@ const confirmArg = z
 const storySchema = z.object({
   short_description: z.string().describe("Story title"),
   description: z.string().optional().describe("As a <role>, I want <goal>, so that <benefit>. Plus any detail."),
-  acceptance_criteria: z.string().optional().describe("Numbered acceptance criteria, one per line (AC1, AC2...)"),
+  acceptance_criteria: z
+    .string()
+    .optional()
+    .describe("Numbered acceptance criteria, one per line (AC1: ..., AC2: ...). Rendered as a table. HTML is passed through as is."),
+  tables: z
+    .array(
+      z.object({
+        title: z.string().optional().describe("e.g. 'الحقول', 'مسار الموافقات', 'Fields', 'Approvals'"),
+        columns: z.array(z.string()).min(1),
+        rows: z.array(z.array(z.string())),
+      })
+    )
+    .optional()
+    .describe(
+      "Readable tables shown above the acceptance criteria: fields (name | mandatory | type | shown when | notes), " +
+        "approvals (level | role | approver | on approve | on reject), SLA stages, notifications."
+    ),
+  language: z.enum(["ar", "en", "auto"]).optional().describe("Arabic renders right-to-left. Default: auto-detect."),
   story_points: z.number().optional(),
   priority: z.number().int().min(1).max(5).optional(),
   source_ref: z.string().optional().describe("Where in the source document this came from, e.g. 'BRD §3.2, p.7'"),
@@ -221,7 +239,9 @@ server.registerTool(
     );
     if (!rows.length) throw new Error(`Story ${a.number} not found.`);
     const r = rows[0];
-    return json(Object.fromEntries(Object.entries(r).map(([k, v]) => [k, disp(v) || val(v)])));
+    const out: Record<string, string> = Object.fromEntries(Object.entries(r).map(([k, v]) => [k, disp(v) || val(v)]));
+    if (out.acceptance_criteria) out.acceptance_criteria = htmlToPlain(val(r.acceptance_criteria) || out.acceptance_criteria);
+    return json(out);
   })
 );
 
@@ -266,7 +286,12 @@ server.registerTool(
         instance: c.inst.name,
         canWrite: !!c.inst.allowWrite,
         epic: a.epic?.short_description || a.existing_epic || null,
-        stories: a.stories.map((s, i) => ({ n: i + 1, title: s.short_description, acs: (s.acceptance_criteria || "").split("\n").filter(Boolean).length })),
+        stories: a.stories.map((s, i) => ({
+          n: i + 1,
+          title: s.short_description,
+          acs: countCriteria(s),
+          tables: (s.tables || []).map((t) => `${t.title || "table"} (${t.rows.length} rows)`),
+        })),
         next: "Show this to the user. If they approve, call again with confirm=true.",
       });
     }
@@ -293,7 +318,7 @@ server.registerTool(
       const r = await c.insert("rm_story", {
         short_description: s.short_description,
         description: desc,
-        acceptance_criteria: s.acceptance_criteria || "",
+        acceptance_criteria: renderAcceptanceCriteria(s),
         story_points: s.story_points,
         priority: s.priority,
         epic: epicId || undefined,
@@ -314,6 +339,156 @@ server.registerTool(
     inputSchema: storiesSpecShape,
   },
   wrap(async (a: StoriesSpec) => text("```javascript\n" + storiesScript(a) + "```"))
+);
+
+server.registerTool(
+  "update_story",
+  {
+    title: "Update a story",
+    description:
+      "Updates an existing story (rm_story) by number: title, description, acceptance criteria and tables, points, priority. " +
+      "Only the fields you pass change. With confirm=false (default) it returns a preview only.",
+    inputSchema: {
+      instance: instanceArg,
+      number: z.string().describe("Story number, e.g. STRY0010006"),
+      short_description: z.string().optional(),
+      description: z.string().optional(),
+      acceptance_criteria: storySchema.shape.acceptance_criteria,
+      tables: storySchema.shape.tables,
+      language: storySchema.shape.language,
+      source_ref: z.string().optional(),
+      story_points: z.number().optional(),
+      priority: z.number().int().min(1).max(5).optional(),
+      confirm: confirmArg,
+    },
+  },
+  wrap(async (a: any) => {
+    const c = client(a.instance);
+    const rows = await c.query("rm_story", `number=${a.number}`, ["sys_id", "short_description"], 1, false);
+    if (!rows.length) throw new Error(`Story ${a.number} not found.`);
+    const values: Record<string, unknown> = {};
+    if (a.short_description !== undefined) values.short_description = a.short_description;
+    if (a.description !== undefined || a.source_ref !== undefined) {
+      values.description = (a.description || "") + (a.source_ref ? `\n\nSource: ${a.source_ref}` : "");
+    }
+    if (a.acceptance_criteria !== undefined || a.tables !== undefined) {
+      values.acceptance_criteria = renderAcceptanceCriteria({
+        short_description: a.short_description || rows[0].short_description,
+        acceptance_criteria: a.acceptance_criteria,
+        tables: a.tables,
+        language: a.language,
+      });
+    }
+    if (a.story_points !== undefined) values.story_points = a.story_points;
+    if (a.priority !== undefined) values.priority = a.priority;
+    if (!Object.keys(values).length) throw new Error("Nothing to update: pass at least one field.");
+    if (!a.confirm) {
+      return json({
+        preview: true,
+        instance: c.inst.name,
+        story: a.number,
+        fields: Object.keys(values),
+        next: "Show this to the user. If they approve, call again with confirm=true.",
+      });
+    }
+    await c.update("rm_story", rows[0].sys_id, values);
+    return json({ instance: c.inst.name, updated: a.number, fields: Object.keys(values) });
+  })
+);
+
+server.registerTool(
+  "delete_stories",
+  {
+    title: "Delete stories",
+    description:
+      "Permanently deletes stories (rm_story) by number, e.g. an old draft replaced by a new set. Cannot be undone. " +
+      "With confirm=false (default) it lists what would be deleted.",
+    inputSchema: {
+      instance: instanceArg,
+      numbers: z.array(z.string()).min(1).max(50).describe("Story numbers, e.g. ['STRY0010002','STRY0010003']"),
+      confirm: confirmArg,
+    },
+  },
+  wrap(async (a: { instance?: string; numbers: string[]; confirm: boolean }) => {
+    const c = client(a.instance);
+    const rows = await c.query("rm_story", `numberIN${a.numbers.join(",")}`, ["sys_id", "number", "short_description"], 50, false);
+    const found = rows.map((r) => ({ number: r.number, title: r.short_description, sys_id: r.sys_id }));
+    const missing = a.numbers.filter((n) => !found.some((f) => f.number === n));
+    if (!a.confirm) {
+      return json({
+        preview: true,
+        instance: c.inst.name,
+        will_delete: found.map(({ number, title }) => ({ number, title })),
+        not_found: missing,
+        next: "Deletion is permanent. Show this list to the user and get an explicit yes before calling again with confirm=true.",
+      });
+    }
+    const deleted: string[] = [];
+    for (const f of found) {
+      await c.remove("rm_story", f.sys_id);
+      deleted.push(f.number);
+    }
+    return json({ instance: c.inst.name, deleted, not_found: missing });
+  })
+);
+
+server.registerTool(
+  "check_connection",
+  {
+    title: "Check connection",
+    description:
+      "Tests the connection to an instance and explains failures (401/403/missing Agile tables) with the likely fix. " +
+      "Never shows the password. Use it first when any other tool fails.",
+    inputSchema: { instance: instanceArg },
+  },
+  wrap(async (a: { instance?: string }) => {
+    const inst = getInstance(loadConfig(), a.instance);
+    const out: Record<string, unknown> = { instance: inst.name, url: inst.url, auth: inst.auth, username: inst.username };
+    const envName = inst.passwordEnv;
+    const pw = envName ? process.env[envName] : undefined;
+    out.password_variable = envName
+      ? pw
+        ? `${envName} is set (${pw.length} characters)`
+        : `${envName} is NOT set for this app. Set it as a Windows user variable, then fully quit Claude Desktop (tray → Quit) and reopen it.`
+      : "No passwordEnv in the profile.";
+    if (!pw) return json(out);
+
+    const c = new ServiceNowClient(inst);
+    const user = await c.probe("/api/now/table/sys_user?sysparm_limit=1&sysparm_fields=user_name");
+    out.login = user.status === 200 ? "OK" : `${user.status} ${user.message}`;
+    const hints: string[] = [];
+    if (user.status === 401) {
+      if (pw === inst.username) hints.push("The password variable holds the username, not the password.");
+      hints.push(
+        "Test the same login in a new cmd window: curl -s -o NUL -w \"%{http_code}\" -u " +
+          `${inst.username}:%${envName}% "${inst.url.replace(/\/+$/, "")}/api/now/table/sys_user?sysparm_limit=1"`,
+        "If curl also gives 401: open System Logs → All on the instance and look for 'Basic authentication failed' at that time.",
+        "Log says 'SNCRestrictBasicAuthUserAuthenticationGate … denied basic-auth API call' → give the user the role snc_basic_auth_api_access.",
+        "MFA on the user + glide.authenticate.multifactor.for_integrations=true → use a 'Web service access only' API user.",
+        "Wrong password / locked out → reset it (PDI: developer.servicenow.com → Manage instance password).",
+        "If curl gives 200 but this tool doesn't: fully quit Claude Desktop and reopen it so it picks up the variable."
+      );
+    } else if (user.status === 403) {
+      hints.push("Logged in, but the user lacks read access. Give it the roles it needs (admin on a PDI).");
+    } else if (user.status === 0) {
+      hints.push("Could not reach the instance. Check the URL, VPN/proxy, or wake the PDI at developer.servicenow.com.");
+    }
+    if (user.status === 200) {
+      const story = await c.probe("/api/now/table/rm_story?sysparm_limit=1&sysparm_fields=number");
+      out.agile_tables = story.status === 200 ? "OK" : `${story.status} ${story.message}`;
+      if (story.status === 400 && /invalid table/i.test(story.message)) {
+        hints.push("Agile tables missing: install the Agile Development 2.0 plugin (com.snc.sdlc.agile.2.0).");
+      }
+      if (inst.allowAtfRun) {
+        const atf = await c.probe("/api/now/table/sys_atf_test?sysparm_limit=1&sysparm_fields=sys_id");
+        out.atf_tables = atf.status === 200 ? "OK" : `${atf.status} ${atf.message}`;
+      }
+      out.can_write = !!inst.allowWrite;
+      out.can_run_atf = !!inst.allowAtfRun;
+    }
+    if (hints.length) out.next_steps = hints;
+    return json(out);
+  })
 );
 
 // ================= ATF =================
@@ -535,11 +710,11 @@ server.registerPrompt(
         content: {
           type: "text",
           text: `Read ${a.path} with extract_document_text (all parts, until hasMore is false).
-Then break it down following the doc-to-stories method:
-1. One epic per major capability. Stories small enough for one sprint.
-2. Each story: title, "As a <role>, I want <goal>, so that <benefit>", numbered acceptance criteria (AC1, AC2...) that are testable, and source_ref (section/page).
-3. Add ServiceNow notes per story: likely tables, roles, workspace/portal, and flow vs business rule vs configuration. Use get_table_schema on ${a.instance || "the default instance"} when a table is named.
-4. Separately list gaps, contradictions and questions for the business owner. Do not invent answers to them.
+Then break it down following the doc-to-stories skill:
+1. One epic per request. Stories split as: Form (every field), Workflow (one per approval path), SLA, Notifications. Extra stories only if the document asks.
+2. Each story: title, "As a <role>, I want <goal>, so that <benefit>" with open points, readable tables (fields / approvals / SLA stages / notifications) in "tables", testable ACs as "AC1: ..." lines, and source_ref (section/page).
+3. Use get_table_schema on ${a.instance || "the default instance"} when a table is named.
+4. Separately list gaps, contradictions and assumptions for the business owner. Never invent SLA durations, email texts or approvers.
 Language: ${a.language || "same as the document"}.
 Show me the stories as a table first. Only after I approve, call create_stories (preview, then confirm) or generate_stories_script if the instance is read-only.`,
         },

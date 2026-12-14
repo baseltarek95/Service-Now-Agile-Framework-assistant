@@ -5,11 +5,18 @@ description: Build ServiceNow ATF tests from a story's acceptance criteria, usin
 
 # Story → ATF test
 
+## 0. Safety first
+- `list_instances`: create and run only where `allowWrite` / `allowAtfRun` are on (PDI, DEV, UAT). **Never Production** — if the environment is unclear, treat it as Production and ask.
+- ATF rolls back records but **not side effects**: emails, outbound REST calls. Check outbound email and integrations before running.
+- Create the test's own users and data; don't impersonate real people or change existing records.
+- Full rules, coverage checklist and failure triage: `references/atf-rules.md`.
+
 ## 1. Understand the story
 - `get_story` for the ACs. If there's a test plan already, follow its steps.
 - `get_table_schema` for each table involved, so field names are exact.
 
 ## 2. Design the test
+- Cover every AC, plus: each conditional branch (e.g. each request type), mandatory-field validation, each approval level **and** a rejection, a user without the role.
 - One test per story, named `<STORY> - <short title>`. Split into several tests only if the story has clearly separate scenarios.
 - Prefer **server-side steps** where they prove the AC: Record Insert, Record Update, Record Query, Record Validation, Run Server Side Script, Impersonate. They're faster and don't need a browser.
 - Use **form steps** (Open a New Form, Set Field Values, Field Values Validation, Field State Validation, UI Action visibility, Submit a Form) only when the AC is about the UI: visibility, read-only, mandatory, labels.

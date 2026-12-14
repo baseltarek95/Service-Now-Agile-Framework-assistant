@@ -1,6 +1,6 @@
 {
   "name": "basel-agile-framework",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "MCP server + Claude skills for ServiceNow: Word/PDF to user stories, stories to ATF tests",
   "main": "dist/index.js",
   "scripts": {
@@ -21,6 +21,7 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
     "mammoth": "^1.13.1",
+    "node-html-parser": "^9.0.22",
     "unpdf": "^3.1.0",
     "zod": "^4.6.7"
   },

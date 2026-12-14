@@ -4,11 +4,14 @@
  * Use them for any instance the MCP server must not write to (UAT, or DEV when allowWrite is false).
  * They never touch an instance themselves.
  */
+import { renderAcceptanceCriteria, StoryTable } from "./format.js";
 
 export interface StorySpec {
   short_description: string;
   description?: string;
   acceptance_criteria?: string;
+  tables?: StoryTable[];
+  language?: "ar" | "en" | "auto";
   story_points?: number;
   priority?: number;
   source_ref?: string;
@@ -54,7 +57,7 @@ export function storiesScript(spec: StoriesSpec): string {
     return {
       short_description: s.short_description,
       description: desc,
-      acceptance_criteria: s.acceptance_criteria || "",
+      acceptance_criteria: renderAcceptanceCriteria(s),
       story_points: s.story_points ?? "",
       priority: s.priority ?? "",
     };
